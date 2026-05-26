@@ -27,22 +27,22 @@ export default function Configuracao() {
     setSalvando(true)
     setSucesso(false)
     setErro('')
-    const { data, error } = await supabase
+    const novosDados = {
+      nome: form.nome.trim(),
+      whatsapp_numero: form.whatsapp_numero.trim() || null,
+      prompt_personalizado: form.prompt_personalizado.trim(),
+    }
+
+    const { error } = await supabase
       .from('lojas')
-      .update({
-        nome: form.nome.trim(),
-        whatsapp_numero: form.whatsapp_numero.trim() || null,
-        prompt_personalizado: form.prompt_personalizado.trim(),
-      })
+      .update(novosDados)
       .eq('id', loja.id)
-      .select()
-      .single()
 
     setSalvando(false)
     if (error) {
       setErro(error.message)
     } else {
-      setLoja(data)
+      setLoja({ ...loja, ...novosDados })
       setSucesso(true)
       setTimeout(() => setSucesso(false), 3000)
     }
