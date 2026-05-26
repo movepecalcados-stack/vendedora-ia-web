@@ -1,11 +1,12 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { MessageSquare, Settings, BarChart2, LogOut, Bot } from 'lucide-react'
+import { MessageSquare, Settings, BarChart2, LogOut, Bot, CreditCard } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const links = [
   { to: '/painel', icon: MessageSquare, label: 'Painel' },
   { to: '/metricas', icon: BarChart2, label: 'Métricas' },
   { to: '/configuracao', icon: Settings, label: 'Configuração' },
+  { to: '/assinatura', icon: CreditCard, label: 'Assinatura' },
 ]
 
 export default function Layout({ children }) {

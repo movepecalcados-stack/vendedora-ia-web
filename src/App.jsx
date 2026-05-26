@@ -8,6 +8,7 @@ import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
 import Metricas from './pages/Metricas'
 import Configuracao from './pages/Configuracao'
+import Assinatura from './pages/Assinatura'
 
 export default function App() {
   return (
@@ -17,7 +18,12 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/cadastro" element={<Cadastro />} />
           <Route path="/onboarding" element={
-            <ProtectedRoute><Onboarding /></ProtectedRoute>
+            <ProtectedRoute requerAssinatura={false}><Onboarding /></ProtectedRoute>
+          } />
+          <Route path="/assinatura" element={
+            <ProtectedRoute requerAssinatura={false}>
+              <Layout><Assinatura /></Layout>
+            </ProtectedRoute>
           } />
           <Route path="/painel" element={
             <ProtectedRoute>
