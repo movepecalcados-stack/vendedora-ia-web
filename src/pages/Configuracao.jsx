@@ -8,6 +8,7 @@ export default function Configuracao() {
   const [form, setForm] = useState({ nome: '', whatsapp_numero: '', prompt_personalizado: '' })
   const [salvando, setSalvando] = useState(false)
   const [sucesso, setSucesso] = useState(false)
+  const [erro, setErro] = useState('')
 
   useEffect(() => {
     if (loja) setForm({
@@ -25,6 +26,7 @@ export default function Configuracao() {
     e.preventDefault()
     setSalvando(true)
     setSucesso(false)
+    setErro('')
     const { data, error } = await supabase
       .from('lojas')
       .update({
@@ -37,7 +39,9 @@ export default function Configuracao() {
       .single()
 
     setSalvando(false)
-    if (!error) {
+    if (error) {
+      setErro(error.message)
+    } else {
       setLoja(data)
       setSucesso(true)
       setTimeout(() => setSucesso(false), 3000)
@@ -53,6 +57,11 @@ export default function Configuracao() {
         {sucesso && (
           <div className="bg-green-50 text-green-700 text-sm px-3 py-2 rounded-lg">
             Configurações salvas com sucesso!
+          </div>
+        )}
+        {erro && (
+          <div className="bg-red-50 text-red-700 text-sm px-3 py-2 rounded-lg">
+            Erro: {erro}
           </div>
         )}
 
