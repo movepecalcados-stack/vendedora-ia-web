@@ -1,17 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle, XCircle, Edit3, Clock } from 'lucide-react'
+import { CheckCircle, XCircle, Edit3, Clock, MessageSquare } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 
 const API_URL = import.meta.env.VITE_API_URL
+const VAPID_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = atob(base64)
+  const output = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; i++) output[i] = rawData.charCodeAt(i)
+  return output
+}
 
 export default function Dashboard() {
-  const { loja, usuario } = useAuth()
+  const { loja } = useAuth()
   const navigate = useNavigate()
   const [pendentes, setPendentes] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [textos, setTextos] = useState({})
+  const pushAtivado = useRef(false)
 
   useEffect(() => {
     if (!loja) {
@@ -19,9 +30,41 @@ export default function Dashboard() {
       return
     }
     carregarPendentes()
+    ativarNotificacoes()
     const interval = setInterval(carregarPendentes, 5000)
     return () => clearInterval(interval)
   }, [loja])
+
+  async function getToken() {
+    const { data: { session } } = await supabase.auth.getSession()
+    return session?.access_token
+  }
+
+  async function ativarNotificacoes() {
+    if (pushAtivado.current) return
+    if (!VAPID_KEY || !('serviceWorker' in navigator) || !('PushManager' in window)) return
+
+    try {
+      const reg = await navigator.serviceWorker.register('/sw.js')
+      const perm = await Notification.requestPermission()
+      if (perm !== 'granted') return
+
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_KEY),
+      })
+
+      const token = await getToken()
+      await fetch(`${API_URL}/api/v1/push-subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(sub),
+      })
+      pushAtivado.current = true
+    } catch (err) {
+      console.log('Notificações indisponíveis:', err.message)
+    }
+  }
 
   async function carregarPendentes() {
     if (!loja) return
@@ -40,17 +83,28 @@ export default function Dashboard() {
 
     const conversaIds = conversas.map(c => c.id)
 
-    const { data: mensagens } = await supabase
-      .from('mensagens')
-      .select('id, texto, conversa_id, criada_em')
-      .eq('remetente', 'ia')
-      .is('aprovada', null)
-      .eq('enviada', false)
-      .in('conversa_id', conversaIds)
-      .order('criada_em', { ascending: false })
+    const [{ data: mensagens }, { data: mensagensCliente }] = await Promise.all([
+      supabase
+        .from('mensagens')
+        .select('id, texto, conversa_id, criada_em')
+        .eq('remetente', 'ia')
+        .is('aprovada', null)
+        .eq('enviada', false)
+        .in('conversa_id', conversaIds)
+        .order('criada_em', { ascending: false }),
+      supabase
+        .from('mensagens')
+        .select('texto, conversa_id, criada_em')
+        .eq('remetente', 'cliente')
+        .in('conversa_id', conversaIds)
+        .order('criada_em', { ascending: false }),
+    ])
 
     const resultado = (mensagens || []).map(msg => {
       const conversa = conversas.find(c => c.id === msg.conversa_id)
+      const msgCliente = (mensagensCliente || []).find(
+        m => m.conversa_id === msg.conversa_id && new Date(m.criada_em) < new Date(msg.criada_em)
+      )
       return {
         id: msg.id,
         texto: msg.texto,
@@ -58,6 +112,7 @@ export default function Dashboard() {
         conversa_id: msg.conversa_id,
         cliente_nome: conversa?.cliente_nome || 'Desconhecido',
         cliente_whatsapp: conversa?.cliente_whatsapp || '',
+        mensagem_cliente: msgCliente?.texto || null,
       }
     })
 
@@ -68,11 +123,6 @@ export default function Dashboard() {
       return novo
     })
     setCarregando(false)
-  }
-
-  async function getToken() {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token
   }
 
   async function chamarAPI(path, body = null) {
@@ -109,9 +159,7 @@ export default function Dashboard() {
   }
 
   if (carregando) {
-    return (
-      <div className="p-8 text-gray-500 text-sm">Carregando...</div>
-    )
+    return <div className="p-8 text-gray-500 text-sm">Carregando...</div>
   }
 
   return (
@@ -143,6 +191,17 @@ export default function Dashboard() {
               </div>
 
               <div className="p-5">
+                {msg.mensagem_cliente && (
+                  <div className="mb-4">
+                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
+                      <MessageSquare size={12} /> Cliente disse:
+                    </p>
+                    <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 italic">
+                      {msg.mensagem_cliente}
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">IA sugere:</p>
                 <textarea
                   value={textos[msg.id] || ''}
